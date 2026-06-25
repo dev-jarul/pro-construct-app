@@ -53,12 +53,12 @@ def jalankan_rerun():
         st.experimental_rerun()
 
 def poles_sheet_profesional(ws, is_rab=True):
-    """Fungsi dekorasi tabel Excel otomatis agar rapi saat dibuka di HP"""
+    """Fungsi dekorasi tabel Excel otomatis yang kompatibel 100% dengan HP Android & iOS"""
     ws.views.sheetView[0].showGridLines = True  # Paksa garis tabel muncul di HP
     
-    # Definisi Gaya Desain
+    # Definisi Gaya Desain - Ditambahkan f_body_hitam pekat agar tidak blank di HP
     f_header = Font(name="Arial", size=11, bold=True, color="FFFFFF")
-    f_body = Font(name="Arial", size=10)
+    f_body_hitam = Font(name="Arial", size=10, color="000000") # Paksa hitam pekat
     f_total = Font(name="Arial", size=11, bold=True, color="1F4E78")
     
     fill_header = PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid") # Biru Navy Pro
@@ -79,11 +79,17 @@ def poles_sheet_profesional(ws, is_rab=True):
                 cell.fill = fill_header
                 cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             else:
-                cell.font = f_body
+                # Perbaikan Utama: Paksa warna tulisan data menjadi hitam agar tidak invisible/blank di HP
+                cell.font = f_body_hitam 
                 cell.border = border_standar
+                
+                # Berikan warna zebra hanya pada baris genap, baris ganjil biarkan putih bersih tanpa fill
                 if row_idx % 2 == 0:
                     cell.fill = fill_zebra
+                else:
+                    cell.fill = PatternFill(fill_type=None) # Reset fill untuk menghindari bug render di HP
                 
+                # Atur perataan posisi teks
                 if isinstance(cell.value, (int, float)):
                     cell.alignment = Alignment(horizontal="right")
                 else:
@@ -357,6 +363,15 @@ elif menu == "📋 Absensi & Gaji Mingguan":
         
         with pd.ExcelWriter(DB_FILE, engine='openpyxl', mode='a', if_sheet_exists='replace') as writer:
             df_update.to_excel(writer, sheet_name=sheet_aktif, index=False)
+            
+            # --- TAMBAHAN: Paksa file database utama langsung dirapikan di tempat agar selaras ---
+            ws_target = writer.sheets[sheet_aktif]
+            for row_idx in range(2, ws_target.max_row + 1):
+                cell_tgl = ws_target.cell(row=row_idx, column=1)
+                if cell_tgl.value is not None:
+                    cell_tgl.value = str(cell_tgl.value)[:10]
+            poles_sheet_profesional(ws_target, is_rab=False)
+            
         st.success(f"Absen Berhasil Ditambahkan dan Diakumulasikan ke {sheet_aktif}!")
         jalankan_rerun()
 

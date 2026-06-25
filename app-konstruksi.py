@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import datetime
+import datetime as dt_modul  # Untuk validasi tipe data tanggal yang aman
 import urllib.parse
 import io
 import os
@@ -337,7 +338,6 @@ elif menu == "📋 Absensi & Gaji Mingguan":
     with st.form("Form Absen Proyek"):
         col_tgl, col_a, col_b = st.columns([1, 2, 2])
         with col_tgl:
-            # Fitur input penanggalan dinamis agar data terekam detail per hari
             tanggal_pilih = st.date_input("Pilih Tanggal Kerja", datetime.now())
         with col_a:
             nama = st.text_input("Nama Pekerja Lapangan")
@@ -353,7 +353,6 @@ elif menu == "📋 Absensi & Gaji Mingguan":
         upah_akhir = upah_dasar if status == "Hadir Penuh" else (upah_dasar * 0.5 if status == "Setengah Hari" else (upah_dasar * 1.5 if status == "Lembur" else 0))
         data_baru = pd.DataFrame([[tgl_str, nama, posisi, status, upah_akhir]], columns=["Tanggal", "Nama Pekerja", "Posisi", "Status", "Upah Harian"])
         
-        # LOGIKA PERBAIKAN UTAMA: Menggabungkan data lama dengan data baru (Append Akumulatif)
         df_update = pd.concat([df_aktif, data_baru], ignore_index=True)
         
         with pd.ExcelWriter(DB_FILE, engine='openpyxl', mode='a', if_sheet_exists='replace') as writer:
@@ -369,13 +368,21 @@ elif menu == "📋 Absensi & Gaji Mingguan":
         c1, c2 = st.columns(2)
         with c1:
             st.write("### 📥 Cetak Dokumen Excel Super Rapi (Format Khusus HP)")
+            
+            # Mengambil data terupdate fisik untuk memastikan sinkronisasi data unduhan di HP
+            df_terbaru_cetak = pd.read_excel(DB_FILE, sheet_name=sheet_aktif)
+            
             buffer_tunggal = io.BytesIO()
             wb_tunggal = Workbook()
             ws_tunggal = wb_tunggal.active
             ws_tunggal.title = sheet_aktif[:25]
-            ws_tunggal.append(list(df_aktif.columns))
-            for row in df_aktif.values.tolist(): 
+            
+            ws_tunggal.append(list(df_terbaru_cetak.columns))
+            
+            for row in df_terbaru_cetak.values.tolist():
+                row[0] = str(row[0])[:10]  # Memotong paksa teks Timestamp menjadi "YYYY-MM-DD" murni agar aman di HP
                 ws_tunggal.append(row)
+                
             poles_sheet_profesional(ws_tunggal, is_rab=False)
             wb_tunggal.save(buffer_tunggal)
             buffer_tunggal.seek(0)
@@ -385,7 +392,15 @@ elif menu == "📋 Absensi & Gaji Mingguan":
             buffer_gabungan = io.BytesIO()
             wb_all = load_workbook(DB_FILE)
             for ws in wb_all.worksheets:
+                for row_idx in range(2, ws.max_row + 1):
+                    cell_tgl = ws.cell(row=row_idx, column=1)
+                    # Validasi tipe data tanggal yang aman menggunakan modul dt_modul lokal
+                    if isinstance(cell_tgl.value, (datetime, dt_modul.date)):
+                        cell_tgl.value = cell_tgl.value.strftime("%Y-%m-%d")
+                    elif cell_tgl.value is not None:
+                        cell_tgl.value = str(cell_tgl.value)[:10]
                 poles_sheet_profesional(ws, is_rab=False)
+                
             wb_all.save(buffer_gabungan)
             buffer_gabungan.seek(0)
             wb_all.close()
@@ -393,7 +408,6 @@ elif menu == "📋 Absensi & Gaji Mingguan":
             
         with c2:
             st.write(f"### 🟢 Bagikan Gaji Terpilih ({sheet_aktif}) via WA")
-            # Menghitung otomatis akumulasi gaji per pekerja selama 7 hari kerja di sheet aktif
             rekap_gaji = df_aktif.groupby("Nama Pekerja")["Upah Harian"].sum().reset_index()
             total_opnam = rekap_gaji["Upah Harian"].sum()
             text_wa = f"*LAPORAN TOTAL REKAP GAJI 7 HARI — {sheet_aktif.upper()}*\n=========================\n"
